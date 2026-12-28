@@ -1089,7 +1089,7 @@ function steerGeo(kind) {     // fork, stem, bars: everything that turns with th
       b.sweep([V(-.2, .84, .49), V(0, .838, .49), V(.2, .84, .49)], [[.0135, .0135]], D);
       for (const s of [-1, 1]) {
         b.sweep([V(s * .19, .84, .49), V(s * .208, .842, .53), V(s * .21, .835, .575), V(s * .212, .79, .605), V(s * .215, .735, .585), V(s * .218, .715, .53), V(s * .22, .715, .475)], [[.0145, .0145]], { col: [.05, .05, .052], gloss: .15 });
-        b.sweep([V(s * .208, .853, .55), V(s * .208, .878, .605), V(s * .208, .915, .625)], [[.015, .019], [.015, .018], [.011, .013]], D);
+        b.sweep([V(s * .208, .853, .55), V(s * .208, .878, .605), V(s * .208, .915, .625)], [[.019, .022], [.022, .022], [.018, .017]], { col: [.05, .05, .052], gloss: .2 });
         b.sweep([V(s * .212, .87, .625), V(s * .213, .82, .638), V(s * .214, .75, .625)], [[.006, .007]], { col: ALU });
       }
     }
@@ -1120,6 +1120,8 @@ const qe = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y
 const quat = m => { const p = V(0, 0, 0), q = new THREE.Quaternion(), s = V(0, 0, 0); m.decompose(p, q, s); return q; };
 // turn by q around rest point r, and carry r to p
 const about = (r, p, q) => { const t = r.clone().applyQuaternion(q); return new THREE.Matrix4().compose(V(p.x - t.x, p.y - t.y, p.z - t.z), q, V(1, 1, 1)); };
+// make things k times longer along direction d, from point r on
+const stretch = (r, d, k) => { const q = k - 1, a = d.x, b = d.y, c = d.z, w = r.dot(d) * q; return new THREE.Matrix4().set(1 + q * a * a, q * a * b, q * a * c, -a * w, q * a * b, 1 + q * b * b, q * b * c, -b * w, q * a * c, q * b * c, 1 + q * c * c, -c * w, 0, 0, 0, 1); };
 const bend = (m, r, x, y, z) => m.clone().multiply(about(r, r, qe(x, y, z)));
 const frame = (dir, ref) => { const y = dir.clone().normalize(), x = ref.clone().addScaledVector(y, -ref.dot(y)).normalize(), z = x.clone().cross(y); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
 const limbM = (r0, d0, a0, p, d, a) => about(r0, p, frame(d, a).multiply(frame(d0, a0).invert()));
@@ -1163,7 +1165,11 @@ function figure(id) {
     for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const w of [I[t], I[t + 1], I[t + 2]]) { const o = own[w] * 3; N[o] += x; N[o + 1] += y; N[o + 2] += z; } }
     for (let i = 0; i < n; i++) { const o = own[i] * 3, l = Math.hypot(N[o], N[o + 1], N[o + 2]) || 1; O[i * 3] = N[o] / l; O[i * 3 + 1] = N[o + 1] / l; O[i * 3 + 2] = N[o + 2] / l; } g.setAttribute('normal', new THREE.BufferAttribute(O, 3));
   }
-  const pov = new THREE.BufferGeometry(); for (const a in g.attributes) pov.setAttribute(a, g.attributes[a]); pov.setIndex(g.index); pov.setDrawRange(0, RD.limb);
+  const pov = new THREE.BufferGeometry(); for (const a in g.attributes) pov.setAttribute(a, g.attributes[a]);
+  pov.setIndex(g.index); pov.setDrawRange(0, RD.limb);
+  {      // the handlebar view shows the limbs alone. The sleeve ends follow their own shoulder there, never the chest.
+    const b = new Uint8Array(g.attributes.bI.array); for (let i = 0; i < b.length; i++) if (b[i] > 0 && b[i] < 6) b[i] = P0[(i >> 2) * 3] > 0 ? 6 : 7; pov.setAttribute('bI', new THREE.BufferAttribute(b, 4));
+  }
   // where the little screen sits on the back of the shorts
   const rest = RD.rest(sex, size), back = y => { let z = 0; for (let i = 0; i < n; i++) if (Math.abs(P[i * 3]) < .10 && Math.abs(P[i * 3 + 1] - y) < .02) z = Math.min(z, P[i * 3 + 2]); return z; }, y = rest.hipC.y + .005, za = back(y - .05), zb = back(y + .05), scr = new THREE.Matrix4().makeRotationX(clamp(Math.atan2(zb - za, .10), -.25, .1) - .22).setPosition(0, y, Math.min((za + zb) / 2, back(y)) - .030);
   return bodies[id] = { id, geo: g, pov, rest, scr, big: Math.max(0, size), girl: sex === 'f' };
@@ -1199,7 +1205,7 @@ function kitTex(f, k) {
 
 class Bike {
   constructor(kind, look = {}) {
-    this.kind = kind; const G = this.G = GEO[kind], mat = this.mat = M({ RIDER: 1 }), mesh = g => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; return m; };
+    this.kind = kind; const G = this.G = GEO[kind]; this.eye = V(0, G.head[0] + (kind === 'tri' ? .20 : .04), G.head[1] - (kind === 'tri' ? .42 : .40)); const mat = this.mat = M({ RIDER: 1 }), mesh = g => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; return m; };
     this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; this.body = new THREE.Group(); this.root.add(this.body);
     this.body.add(this.fr = mesh(new THREE.BufferGeometry()));
     const piv = this.piv = new THREE.Group(), sg = keep1('st' + kind, () => { const q = steerGeo(kind); q._g = q.geo(); return q; }); piv.position.set(0, G.ht[0], G.ht[1]);
@@ -1253,11 +1259,11 @@ class Bike {
       const t1 = kn.clone().sub(hj), t2 = ank.clone().sub(kn), ax = t1.clone().cross(t2); if (ax.x < 0) ax.negate(); ax.x += .02;
       this.put(18 + o, limbM(m.hip, m.dT, XA, hj, t1, ax)); this.put(20 + o, limbM(m.knee, m.dS, XA, kn, t2, ax)); const F = about(m.ank, ank, qf); this.put(22 + o, F); this.shoes[o].matrix.multiplyMatrices(F, m.foot); this.shoes[o].matrixWorldNeedsUpdate = true;
       // arm: shoulder blade slides forward, elbow bends towards A.elb, hand holds the bar
-      const C = bend(M3, m.cl, 0, -s * (A.reach + add('reach')), s * (A.shrug + add('shrug'))); this.put(6 + o, C); const sj = m.sh.clone().applyMatrix4(C);
+      const C = bend(M3, m.cl, 0, -s * (A.reach + add('reach')), s * (A.shrug + add('shrug'))); const sj = pov ? this.eye.clone().add(V(s * .23, -.33, -.12)) : m.sh.clone().applyMatrix4(C); this.put(6 + o, pov ? about(m.sh, sj, quat(C)) : C);      // handlebar view: the arms come from beside the camera, so their ends stay out of the picture
       const hz = mix('hand', 1) - G.ht[1], hX = s * mix('hand', 2), gp = V(hX * hc + hz * hx, mix('hand', 0) + (k === 'tri' ? .05 : 0) * Math.sin(alt * Math.PI), G.ht[1] + hz * hc - hX * hx), qh = frame(V(s * mix('fwd', 0), mix('fwd', 1), mix('fwd', 2)).applyAxisAngle(UP, steer), V(s * mix('idx', 0), mix('idx', 1), mix('idx', 2)).applyAxisAngle(UP, steer)).multiply(m.qH.clone().invert());
-      const wr = m.wr.clone().sub(m.grip).applyQuaternion(qh).add(gp), el = ik(sj, wr, m.lU, m.lF, V(s * (mix('elb', 0) + low * .25 + big * .25), mix('elb', 1), mix('elb', 2))), u = el.clone().sub(sj), f = wr.clone().sub(el), fa = el.clone().addScaledVector(f, Math.min(1, m.lF / f.length())); const n = u.clone().cross(f); if (n.lengthSq() < 1e-8) n.set(s, 0, 0);
+      const wr = m.wr.clone().sub(m.grip).applyQuaternion(qh).add(gp), lU = pov ? Math.max(m.lU, wr.distanceTo(sj) - m.lF * .93) : m.lU, el = ik(sj, wr, lU, m.lF, V(s * (mix('elb', 0) + low * .25 + big * .25), mix('elb', 1), mix('elb', 2))), u = el.clone().sub(sj), f = wr.clone().sub(el), fa = el.clone().addScaledVector(f, Math.min(1, m.lF / f.length())); const n = u.clone().cross(f); if (n.lengthSq() < 1e-8) n.set(s, 0, 0);
       const qU = frame(u, n).multiply(m.qU.clone().invert()), qC = quat(C), sw = new THREE.Quaternion().setFromUnitVectors(m.dU.clone().applyQuaternion(qC), u.clone().normalize()).multiply(qC);
-      this.put(8 + o, about(m.sh, sj, sw.clone().slerp(qU, .35))); this.put(10 + o, about(m.sh, sj, sw.clone().slerp(qU, .8)));
+      const reach = pov ? stretch(m.sh, m.dU, lU / m.lU) : null; for (const [b, k] of [[8, .35], [10, .8]]) { const q = about(m.sh, sj, sw.clone().slerp(qU, k)); this.put(b + o, reach ? q.multiply(reach) : q); }
       const qF = frame(f, n).multiply(m.qF.clone().invert()), sh2 = new THREE.Quaternion().setFromUnitVectors(m.dF.clone().applyQuaternion(qh), f.clone().normalize()).multiply(qh);
       this.put(12 + o, about(m.el, el, qF.clone().slerp(sh2, .2))); this.put(14 + o, about(m.el, el, qF.clone().slerp(sh2, .7))); this.put(16 + o, about(m.wr, fa, qh));
     }
@@ -2960,7 +2966,7 @@ function pose(dt) {
   if (G.mode === 'menu' || G.mode === 'done') { if (orbit.to != null && orbit.auto) { orbit.a += (orbit.to - orbit.a) * (1 - Math.exp(-dt * 4)); if (!calm) orbit.to += dt * .05; } else if (orbit.auto && !calm) orbit.a += dt * .09; const look1 = shopOn ? { body: [3.9, .2, .98], team: [3.9, .25, 1.02], bike: [3.9, 0, .66], wheels: [3.3, -.35, .42], paint: [3.9, 0, .66], shoes: [2.0, -.45, .42], you: [3.9, .25, 1.02] }[shopTab].map((x, i) => i || !portrait || shopTab === 'team' || shopTab === 'you' || shopTab === 'body' ? x : x * (shopTab === 'shoes' ? 1 : 1.28)) : [portrait ? 5.1 : 4.7, 0, .82], ez = eye.d ? 1 - Math.exp(-dt * 5) : 1; eye.d += (look1[0] - eye.d) * ez; eye.y += (look1[1] - eye.y) * ez; eye.l += (look1[2] - eye.l) * ez; const a = th + orbit.a, D = eye.d; tmp.set(r.position.x + Math.sin(a) * D, r.position.y + Math.max(.18, orbit.h + eye.y), r.position.z + Math.cos(a) * D); cam.position.copy(tmp); cam.up.set(0, 1, 0); t2.copy(r.position); t2.y += eye.l; cam.lookAt(t2); tf = portrait ? 48 : 36; fov = tf; const sh = shopOn ? portrait ? [0, .19] : [.20, .0] : portrait ? [0, .235] : W > 900 ? [-.015, .03] : [0, .1]; cam.setViewOffset(W, H, W * sh[0], H * sh[1], W, H); }
   else {
     cam.clearViewOffset(); const f = tmp.set(Math.sin(th), 0, Math.cos(th));
-    if (pov) { const hd = BIKES[G.kind] && GEO[G.kind].head, e = V(0, hd[0] + (G.kind === 'tri' ? .20 : .04), hd[1] - (G.kind === 'tri' ? .42 : .40)).applyMatrix4(r.matrixWorld); cam.position.copy(e); cam.up.set(0, 1, 0).applyAxisAngle(f, P.lean * .75); t2.copy(e).addScaledVector(f, 4); t2.y += -1.45 + R.slope(P.s) * 4; cam.lookAt(t2); tf = (portrait ? 84 : 66) + P.v * .5; }
+    if (pov) { const e = bike.eye.clone().applyMatrix4(r.matrixWorld); cam.position.copy(e); cam.up.set(0, 1, 0).applyAxisAngle(f, P.lean * .75); t2.copy(e).addScaledVector(f, 4); t2.y += -1.45 + R.slope(P.s) * 4; cam.lookAt(t2); tf = (portrait ? 84 : 66) + P.v * .5; }
     else {
       const bk = (portrait ? 3.3 : 3.0) + P.v * .022, low = G.view === 2, cs = P.s - (low ? bk * .84 : bk), edge = -(R.g(R.W, P.s) + { street: 1.5, quay: .1, bridge: -.2, tunnel: -.1, hill: .3, trail: 1.2 }[R.type(P.s)]) + .2, side = low ? portrait ? .5 : .98 : 0, cd0 = P.d - Math.sin(P.psi) * bk * (low ? portrait ? .22 : .5 : .75) - side, cd = low ? Math.max(cd0, Math.min(edge, P.d)) : cd0, y = low ? .66 - P.m.cam : 1.62 - P.m.cam * 5; R.at(cs, cd, y + P.h * .55, t2);
       // The camera follows a little late across the road, so a swerve is seen as the bike moving, and rolls only slightly.
