@@ -1,6 +1,6 @@
 # Hangover Ride
 
-Ride real city streets of South-East Asia in the browser, on a bicycle. This copy holds 17 maps: Manila, BGC with Makati, Quezon City, Baguio, Cebu, Davao, Bangkok, Chiang Mai, Phuket, two parts of Singapore, Kuala Lumpur, Jakarta, Phnom Penh, Vientiane, Yangon and Dili. A map is one folder in `site/map`; the menu shows the ones that are there. Each city has a long grand tour and shorter loops, and there are twelve kinds of bicycle. Streets and buildings follow OpenStreetMap; where it has no houses, believable ones are filled in.
+Ride real city streets of South-East Asia in the browser, on a bicycle. This copy holds 17 maps: Manila, BGC with Makati, Quezon City, Baguio, Cebu, Davao, Bangkok, Chiang Mai, Phuket, two parts of Singapore, Kuala Lumpur, Jakarta, Phnom Penh, Vientiane, Yangon and Dili. A map is one folder in `site/map`; the menu shows the ones that are there. Each city has a long grand tour and shorter loops, and there are twelve kinds of Hangover bicycle, each in its own colours. Streets and buildings follow OpenStreetMap; where it has no houses, believable ones are filled in.
 
 ## Start it
 

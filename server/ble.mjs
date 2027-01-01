@@ -1,0 +1,10 @@
+// Bluetooth on the rider's own Windows computer, without the browser's pop-up list. Only for a page of this server opened on this same computer; anybody else is refused.
+import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+const EXE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ride-bluetooth.exe'), ON = process.platform === 'win32' && fs.existsSync(EXE) && process.env.BLE !== '0', HEX = '[0-9a-f]', ID = `${HEX}{8}(?:-${HEX}{4}){3}-${HEX}{12}`;
+const FINE = [/^scan\t[01]$/, new RegExp(`^(?:open\t\\d{1,9}|close)\t${HEX}{1,12}$`), new RegExp(`^svc\t\\d{1,9}\t${HEX}{1,12}\t${ID}$`), new RegExp(`^(?:chr|sub)\t\\d{1,9}\t${HEX}{1,12}\t${ID}\t${ID}$`), new RegExp(`^write\t\\d{1,9}\t${HEX}{1,12}\t${ID}\t${ID}\t(?:${HEX}{2}){1,64}$`)];
+let users = 0;
+// the page must be one of ours, on this computer, and reached by this computer's own name (not through a proxy or a borrowed name)
+export const own = q => { const h = q.headers, ip = q.socket.remoteAddress; let host = ''; try { host = new URL(h.origin).host; } catch {} return /^(::1|127\.|::ffff:127\.)/.test(ip) && host === h.host && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) && !h['x-forwarded-for'] && !h.forwarded && !h.via; };
+export const allowed = q => ON && users < 4 && own(q);
+export function link(ws) { users++; const p = spawn(EXE, [], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); let rest = '', over = false; const end = () => { if (over) return; over = true; users--; try { p.stdin.end(); } catch {} setTimeout(() => p.kill(), 3000).unref(); ws.close(); };
+  p.stdout.setEncoding('utf8'); p.stdout.on('data', d => { const L = (rest + d).split(/\r?\n/); rest = L.pop(); for (const l of L) if (ws.readyState === 1) ws.send(l); }); p.on('exit', end); p.on('error', end); p.stdin.on('error', () => {}); ws.on('message', d => { const t = d.toString(); if (FINE.some(r => r.test(t))) p.stdin.write(t + '\n'); }); ws.on('close', end); ws.on('error', end); }
