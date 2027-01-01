@@ -1,0 +1,6 @@
+// Packs the ride's own code into one unreadable file: node build.mjs [path to an esbuild package]. The server hands out ../dist when dist/source.txt matches the code.
+import path from 'node:path'; import { mark } from './mark.mjs'; import fs from 'node:fs'; import { fileURLToPath, pathToFileURL } from 'node:url';
+const H = path.dirname(fileURLToPath(import.meta.url)), S = path.join(H, '..', 'site'), D = path.join(H, '..', 'dist'); let es; for (const p of [process.argv[2], path.join(H, 'node_modules/esbuild')].filter(Boolean)) try { es = (await import(pathToFileURL(path.join(p, 'lib/main.js')))).default; break; } catch {} if (!es) { console.error('esbuild not found: npm i esbuild, or give its folder'); process.exit(1); }
+const r = await es.build({ entryPoints: [path.join(S, 'js/main.js')], bundle: true, minify: true, format: 'esm', target: 'es2022', legalComments: 'none', charset: 'ascii', external: ['three', 'three/addons/*'], outfile: path.join(D, 'main.js'), metafile: true });
+console.log('dist/main.js', Math.round(fs.statSync(path.join(D, 'main.js')).size / 1000), 'kB from', Object.keys(r.metafile.inputs).length, 'files');
+fs.writeFileSync(path.join(D, 'source.txt'), mark(path.join(S, 'js')) + '\n');
